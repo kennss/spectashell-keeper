@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-11-02
+// Created: 2026-10-14 · Last updated: 2026-11-23
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/design/01-DESIGN.md §3.1, §3.2). They
@@ -603,6 +603,11 @@ message TerminalInput {
     TerminalMouse mouse = 6;
     // The terminal gained (true) or lost (false) keyboard focus.
     bool focus = 7;
+    // Clear (the user's Command-K, true): this emulator's history and the screen above the
+    // cursor's line are erased and that line moves to the top (term.Terminal.Clear); the program
+    // is not told. Another device's view keeps its own, and a keeper's replay brings back what it
+    // kept.
+    bool clear = 8;
   }
 }
 

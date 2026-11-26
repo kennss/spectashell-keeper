@@ -1,6 +1,6 @@
 // termhost.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-11-02
+// Created: 2026-10-14 · Last updated: 2026-11-23
 //
 // Purpose: one live terminal — a program reached through a Link (link.go), the emulator that models
 // its screen (package term), and the plumbing between them (Docs/design/01-DESIGN.md §3, §5).
@@ -133,7 +133,7 @@ type Terminal struct {
 	meta      keeper.Meta
 	// who is this client (Config.Client, ClientID), named to the keeper when it hangs up.
 	who keeper.Who
-	// onChange is Config.OnChange, for the changes the owner makes (Resize).
+	// onChange is Config.OnChange, for the changes the owner makes (Resize, Input's Clear).
 	onChange func()
 	// watching says another client holds the keyboard: input goes nowhere, and the screen has the
 	// program's size. Read without mu by reply, which runs with it held.
@@ -469,10 +469,12 @@ func (t *Terminal) Paste(text string) {
 	t.queueInput(b)
 }
 
-// Input encodes user input for the program according to its modes (PROTOCOL.md §7.5).
+// Input encodes user input for the program according to its modes (PROTOCOL.md §7.5). Clear is
+// the view's, not the program's: the emulator clears and the views are told, as after a resize.
 func (t *Terminal) Input(in *pb.TerminalInput) {
 	t.mu.Lock()
 	var b []byte
+	cleared := false
 	switch k := in.GetKind().(type) {
 	case *pb.TerminalInput_Text:
 		b = []byte(k.Text)
@@ -486,9 +488,17 @@ func (t *Terminal) Input(in *pb.TerminalInput) {
 			int(m.GetColumn()), int(m.GetRow()), term.Mod(m.GetModifiers()))
 	case *pb.TerminalInput_Focus:
 		b = t.emu.EncodeFocus(k.Focus)
+	case *pb.TerminalInput_Clear:
+		if k.Clear {
+			t.emu.Clear()
+			cleared = true
+		}
 	}
 	t.mu.Unlock()
 	t.queueInput(b)
+	if cleared && t.onChange != nil {
+		t.onChange()
+	}
 }
 
 // Resize changes the pseudo-terminal's size (the program gets SIGWINCH) and the screen's, which

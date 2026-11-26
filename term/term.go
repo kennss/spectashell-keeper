@@ -1,6 +1,6 @@
 // term.go
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-11-02
+// Created: 2026-10-14 · Last updated: 2026-11-23
 //
 // Purpose: an xterm-compatible terminal emulator without a display — the session's model of a
 // terminal screen (spec/PROTOCOL.md §7). Output from the program goes in through Write; the
@@ -187,10 +187,14 @@ type Terminal struct {
 	bells           uint64
 
 	// What the program says (notify.go).
-	onNotify      func(title, body string)
-	onBell        func()
-	onTriggered   func(Triggered)
-	triggers      []Trigger
+	onNotify    func(title, body string)
+	onBell      func()
+	onTriggered func(Triggered)
+	triggers    []Trigger
+	// triggerFilters: each trigger's quick test (triggerfilter.go), made by SetTriggers.
+	triggerFilters []triggerFilter
+	// triggerLine: the buffers of the last finished line's text, reused for the next (triggers.go).
+	triggerLine   triggerText
 	onStatus      func()
 	records       map[string]*record
 	recordSeq     uint64
@@ -1039,6 +1043,31 @@ func (t *Terminal) Resize(cols, rows int) {
 	}
 }
 
+// Clear erases the history and the screen above the line the cursor is on, which moves to the top
+// with the rows below it: the user's Command-K, as iTerm2's Clear Buffer and macOS Terminal's Clear
+// to Start, so a shell's prompt and what is typed at it stay. A line the terminal wrapped onto the
+// cursor's row moves whole. The program is not told. On the alternate screen only the history goes:
+// the full-screen program owns its screen. The views drop their history (HistoryClears) and get the
+// moved rows by their versions, as after a scroll.
+func (t *Terminal) Clear() {
+	if !t.alt {
+		first := t.cy
+		for first > 0 && t.lines[first-1].Wrapped {
+			first--
+		}
+		if first > 0 {
+			copy(t.lines, t.lines[first:])
+			for i := t.rows - first; i < t.rows; i++ {
+				t.lines[i] = newLine(t.cols, Cell{}, t.nextVersion())
+			}
+			t.cy -= first
+			t.savedMain.y = max(0, t.savedMain.y-first)
+		}
+	}
+	t.hist.clear()
+	t.historyClears++
+}
+
 // ---------------------------------------------------------------------------------------------
 // Read access
 // ---------------------------------------------------------------------------------------------
@@ -1072,7 +1101,7 @@ func (t *Terminal) HistoryLine(i int) *Line { return t.hist.at(i) }
 // Scrolled counts every line that ever entered the history (it keeps counting past the limit).
 func (t *Terminal) Scrolled() uint64 { return t.scrolled }
 
-// HistoryClears counts how often the program cleared the history.
+// HistoryClears counts how often the history was cleared, by the program or by Clear.
 func (t *Terminal) HistoryClears() uint64 { return t.historyClears }
 
 // Cursor returns the cursor.

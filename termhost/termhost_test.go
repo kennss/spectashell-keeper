@@ -1,6 +1,6 @@
 // termhost_test.go
 // Author: Kennt Kim
-// Created: 2026-10-23 · Last updated: 2026-11-02
+// Created: 2026-10-23 · Last updated: 2026-11-23
 //
 // Purpose: a terminal on a real keeper (this test binary re-run as `keep`): its frames show the
 // program's output and the replay after a reattach; a terminal whose keeper another client took
@@ -11,7 +11,8 @@
 // program's size, typing nothing, until it takes the keyboard (2026-10-26); and a resize reaching
 // the program in the keeper, a shell's terminal size and a full-screen program's redraw
 // (2026-10-27, Equalize Splits); the arrangement the holder tells its keeper, and none a watcher
-// tells (2026-10-30).
+// tells (2026-10-30); and Clear (Command-K) reaching the views as a cleared history and moved rows
+// (2026-11-23).
 
 //go:build unix
 
@@ -522,5 +523,29 @@ func TestTerminalEnvLetsExtraWinAndNamesEachVariableOnce(t *testing.T) {
 				t.Errorf("%s: %s = %q, want %q (env %q)", c.name, k, got, want, env)
 			}
 		}
+	}
+}
+
+func TestClearReachesTheViewsAsAClearedHistoryAndMovedRows(t *testing.T) {
+	dir := shortDir(t)
+	conn := startKeeper(t, dir, "c1", []string{"/bin/sh"})
+	v := newViews()
+	term, p := attach(conn, v)
+	defer term.Close()
+	term.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Text{Text: "seq 1 40; printf 'mark-%s\\n' done\n"}})
+	waitFor(t, "the output", func() bool { ackAll(v, p); return strings.Contains(v.screen(), "mark-done") })
+	term.Input(&pb.TerminalInput{Kind: &pb.TerminalInput_Clear{Clear: true}})
+	waitFor(t, "the cleared screen", func() bool {
+		ackAll(v, p)
+		return !strings.Contains(v.screen(), "mark-done") && strings.Contains(v.rows[0], "$")
+	})
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	cleared := false
+	for _, f := range v.frames {
+		cleared = cleared || f.GetHistoryCleared()
+	}
+	if !cleared {
+		t.Error("no frame told the views the history was cleared")
 	}
 }

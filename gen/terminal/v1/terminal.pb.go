@@ -1,6 +1,6 @@
 // terminal.proto
 // Author: Kennt Kim
-// Created: 2026-10-14 · Last updated: 2026-11-02
+// Created: 2026-10-14 · Last updated: 2026-11-23
 //
 // Purpose: the terminal engine's messages: opening a terminal, what happens in it (events), the
 // frames its views draw, and the input they send back (Docs/design/01-DESIGN.md §3.1, §3.2). They
@@ -3227,6 +3227,7 @@ type TerminalInput struct {
 	//	*TerminalInput_Paste
 	//	*TerminalInput_Mouse
 	//	*TerminalInput_Focus
+	//	*TerminalInput_Clear
 	Kind          isTerminalInput_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3321,6 +3322,15 @@ func (x *TerminalInput) GetFocus() bool {
 	return false
 }
 
+func (x *TerminalInput) GetClear() bool {
+	if x != nil {
+		if x, ok := x.Kind.(*TerminalInput_Clear); ok {
+			return x.Clear
+		}
+	}
+	return false
+}
+
 type isTerminalInput_Kind interface {
 	isTerminalInput_Kind()
 }
@@ -3348,6 +3358,14 @@ type TerminalInput_Focus struct {
 	Focus bool `protobuf:"varint,7,opt,name=focus,proto3,oneof"`
 }
 
+type TerminalInput_Clear struct {
+	// Clear (the user's Command-K, true): this emulator's history and the screen above the
+	// cursor's line are erased and that line moves to the top (term.Terminal.Clear); the program
+	// is not told. Another device's view keeps its own, and a keeper's replay brings back what it
+	// kept.
+	Clear bool `protobuf:"varint,8,opt,name=clear,proto3,oneof"`
+}
+
 func (*TerminalInput_Text) isTerminalInput_Kind() {}
 
 func (*TerminalInput_Key) isTerminalInput_Kind() {}
@@ -3357,6 +3375,8 @@ func (*TerminalInput_Paste) isTerminalInput_Kind() {}
 func (*TerminalInput_Mouse) isTerminalInput_Kind() {}
 
 func (*TerminalInput_Focus) isTerminalInput_Kind() {}
+
+func (*TerminalInput_Clear) isTerminalInput_Kind() {}
 
 // The size the client draws the terminal at (client -> session).
 type TerminalResize struct {
@@ -3763,7 +3783,7 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\x06button\x18\x02 \x01(\x0e2 .terminal.v1.TerminalMouseButtonR\x06button\x12\x16\n" +
 	"\x06column\x18\x03 \x01(\rR\x06column\x12\x10\n" +
 	"\x03row\x18\x04 \x01(\rR\x03row\x12\x1c\n" +
-	"\tmodifiers\x18\x05 \x01(\rR\tmodifiers\"\xf3\x01\n" +
+	"\tmodifiers\x18\x05 \x01(\rR\tmodifiers\"\x8b\x02\n" +
 	"\rTerminalInput\x12\x1f\n" +
 	"\vterminal_id\x18\x02 \x01(\x04R\n" +
 	"terminalId\x12\x14\n" +
@@ -3771,7 +3791,8 @@ const file_terminal_v1_terminal_proto_rawDesc = "" +
 	"\x03key\x18\x04 \x01(\v2\x18.terminal.v1.TerminalKeyH\x00R\x03key\x12\x16\n" +
 	"\x05paste\x18\x05 \x01(\tH\x00R\x05paste\x122\n" +
 	"\x05mouse\x18\x06 \x01(\v2\x1a.terminal.v1.TerminalMouseH\x00R\x05mouse\x12\x16\n" +
-	"\x05focus\x18\a \x01(\bH\x00R\x05focusB\x06\n" +
+	"\x05focus\x18\a \x01(\bH\x00R\x05focus\x12\x16\n" +
+	"\x05clear\x18\b \x01(\bH\x00R\x05clearB\x06\n" +
 	"\x04kindJ\x04\b\x01\x10\x02R\vinstance_id\"r\n" +
 	"\x0eTerminalResize\x12\x1f\n" +
 	"\vterminal_id\x18\x02 \x01(\x04R\n" +
@@ -4014,6 +4035,7 @@ func file_terminal_v1_terminal_proto_init() {
 		(*TerminalInput_Paste)(nil),
 		(*TerminalInput_Mouse)(nil),
 		(*TerminalInput_Focus)(nil),
+		(*TerminalInput_Clear)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
